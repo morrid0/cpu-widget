@@ -118,6 +118,35 @@ final class ProcessRow {
     }
 }
 
+let gridPitch: CGFloat = 180;
+// System widgets sit centered in their grid cells, 360 by 180 for the medium size.
+let cellInset = NSPoint(x: (gridPitch * 2 - widgetSize.width) / 2, y: (gridPitch - widgetSize.height) / 2);
+
+// Reads the grid offset from a system widget on the desktop, so this one lines up with them.
+func gridOffset() -> NSPoint {
+    let systemWidgetLevel = Int(CGWindowLevelForKey(.desktopIconWindow)) + 2;
+    let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? [];
+    guard let widget = windows.first(where: { ($0[kCGWindowLayer as String] as? Int) == systemWidgetLevel }),
+          let bounds = CGRect(dictionaryRepresentation: widget[kCGWindowBounds as String] as! CFDictionary),
+          let screenHeight = NSScreen.screens.first?.frame.height else { return .zero; }
+    // Window list bounds count from the top of the screen; AppKit counts from the bottom.
+    let bottom = screenHeight - bounds.maxY;
+    return NSPoint(x: bounds.minX.truncatingRemainder(dividingBy: gridPitch), y: bottom.truncatingRemainder(dividingBy: gridPitch));
+}
+
+func snapToGrid(_ origin: NSPoint) -> NSPoint {
+    let offset = gridOffset();
+    func snap(_ value: CGFloat, _ offset: CGFloat, _ inset: CGFloat) -> CGFloat {
+        offset + ((value - inset - offset) / gridPitch).rounded() * gridPitch + inset;
+    }
+    return NSPoint(x: snap(origin.x, offset.x, cellInset.x), y: snap(origin.y, offset.y, cellInset.y));
+}
+
+func moveToGrid(_ window: NSWindow) {
+    window.setFrame(NSRect(origin: snapToGrid(window.frame.origin), size: window.frame.size), display: true, animate: true);
+    window.saveFrame(usingName: "CpuWidget");
+}
+
 class DragView: NSVisualEffectView {
     private var grabOffset = NSPoint.zero;
 
@@ -138,7 +167,8 @@ class DragView: NSVisualEffectView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        window?.saveFrame(usingName: "CpuWidget");
+        guard let window else { return; }
+        moveToGrid(window);
     }
 }
 
@@ -209,6 +239,7 @@ func refresh() {
 }
 
 window.orderFront(nil);
+moveToGrid(window);
 
 Timer.scheduledTimer(withTimeInterval: refreshSeconds, repeats: true) { _ in refresh(); }.fire();
 
