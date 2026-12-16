@@ -38,6 +38,21 @@ func readProcesses() -> [ProcessUsage] {
     };
 }
 
+// Sums processes that share a name, so many node processes show as one row.
+func groupByName(_ processes: [ProcessUsage]) -> [ProcessUsage] {
+    var groups: [String: ProcessUsage] = [:];
+    for usage in processes {
+        let existing = groups[usage.name];
+        // The input is sorted by CPU, so the busiest process keeps its pid for the icon and name.
+        groups[usage.name] = ProcessUsage(
+            processIdentifier: existing?.processIdentifier ?? usage.processIdentifier,
+            percent: (existing?.percent ?? 0) + usage.percent,
+            name: usage.name
+        );
+    }
+    return groups.values.sorted { $0.percent > $1.percent };
+}
+
 func displayName(for usage: ProcessUsage) -> String {
     NSRunningApplication(processIdentifier: usage.processIdentifier)?.localizedName ?? usage.name;
 }
@@ -231,7 +246,7 @@ func refresh() {
     let cores = Double(ProcessInfo.processInfo.activeProcessorCount);
     let total = processes.reduce(0) { $0 + $1.percent } / cores;
     totalLabel.stringValue = "\(Int(total.rounded()))% of \(Int(cores)) cores";
-    let top = Array(processes.prefix(processCount));
+    let top = Array(groupByName(processes).prefix(processCount));
     let scale = max(100, top.first?.percent ?? 0);
     for (index, row) in rows.enumerated() {
         row.show(index < top.count ? top[index] : nil, scale: scale);
