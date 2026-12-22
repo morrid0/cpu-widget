@@ -2,6 +2,8 @@
 
 A macOS desktop widget that shows the 5 processes using the most CPU. It refreshes every 2 seconds. Processes with the same name show as one row.
 
+Right-click the widget and choose **Keep on Top** to show it above every app, full screen apps included. Choose it again to put it back on the desktop.
+
 ## Install
 
 ```sh
