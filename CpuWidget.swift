@@ -183,7 +183,32 @@ class DragView: NSVisualEffectView {
 
     override func mouseUp(with event: NSEvent) {
         guard let window else { return; }
-        moveToGrid(window);
+        // The desktop grid means nothing over other apps, so a floating card stays where it is dropped.
+        if keepOnTop { window.saveFrame(usingName: "CpuWidget"); } else { moveToGrid(window); }
+    }
+}
+
+let keepOnTopKey = "KeepOnTop";
+var keepOnTop: Bool {
+    get { UserDefaults.standard.bool(forKey: keepOnTopKey); }
+    set { UserDefaults.standard.set(newValue, forKey: keepOnTopKey); }
+}
+
+func applyLevel(_ window: NSWindow) {
+    // On the desktop: one above Finder's desktop icons, which otherwise swallow the clicks.
+    window.level = keepOnTop ? .floating : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1);
+    // Full screen apps get their own space, which shows only auxiliary windows.
+    window.collectionBehavior = keepOnTop
+        ? [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        : [.canJoinAllSpaces, .stationary, .ignoresCycle];
+}
+
+final class MenuTarget: NSObject {
+    @objc func toggleKeepOnTop(_ item: NSMenuItem) {
+        keepOnTop.toggle();
+        item.state = keepOnTop ? .on : .off;
+        applyLevel(window);
+        if !keepOnTop { moveToGrid(window); }
     }
 }
 
@@ -196,9 +221,7 @@ let window = NSWindow(
     backing: .buffered,
     defer: false
 );
-// One above Finder's desktop icons, which otherwise swallow the clicks.
-window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1);
-window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle];
+applyLevel(window);
 window.isOpaque = false;
 window.backgroundColor = .clear;
 window.appearance = NSAppearance(named: .darkAqua);
@@ -215,6 +238,13 @@ background.maskImage = NSImage(size: widgetSize, flipped: false) { rect in
     return true;
 };
 window.contentView = background;
+
+let menuTarget = MenuTarget();
+let keepOnTopItem = NSMenuItem(title: "Keep on Top", action: #selector(MenuTarget.toggleKeepOnTop(_:)), keyEquivalent: "");
+keepOnTopItem.target = menuTarget;
+keepOnTopItem.state = keepOnTop ? .on : .off;
+background.menu = NSMenu();
+background.menu?.addItem(keepOnTopItem);
 
 let content = NSView(frame: background.bounds);
 content.wantsLayer = true;
@@ -254,7 +284,7 @@ func refresh() {
 }
 
 window.orderFront(nil);
-moveToGrid(window);
+if !keepOnTop { moveToGrid(window); }
 
 Timer.scheduledTimer(withTimeInterval: refreshSeconds, repeats: true) { _ in refresh(); }.fire();
 
